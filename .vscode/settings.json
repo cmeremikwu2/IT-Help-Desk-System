@@ -1,0 +1,7 @@
+{
+    "workbench.colorTheme": "Visual Studio Dark",
+    "java.project.referencedLibraries": [
+        "backend/lib/**/*.jar",
+        "/Applications/apache-tomcat-10.1.63/lib/servlet-api.jar"
+    ]
+}

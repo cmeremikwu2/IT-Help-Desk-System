@@ -1,0 +1,362 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IT Help Desk | Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body class="dashboard">
+
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="logo">IT</div>
+            <div>
+                <h2>Help Desk</h2>
+                <span>Support Management</span>
+            </div>
+        </div>
+
+        <p class="nav-label">WORKSPACE</p>
+
+        <nav>
+            <a href="#overview">Dashboard</a>
+            <a href="#new-ticket">Submit Ticket</a>
+            <a href="#ticket-list">Support Tickets</a>
+        </nav>
+
+        <div class="sidebar-bottom">
+            <form action="logout" method="POST">
+                <button class="logout-btn" type="submit">
+                    Logout
+                </button>
+            </form>
+        </div>
+    </aside>
+
+    <main class="main-content">
+
+        <header class="topbar">
+            <div>
+                <h1>Help Desk Dashboard</h1>
+                <p>Manage and monitor IT support requests.</p>
+            </div>
+            <span class="online">
+                System Online
+            </span>
+        </header>
+
+        <section id="overview" class="stats">
+
+            <div class="stat-card">
+                <span>Total Tickets</span>
+                <h2 id="total-count">0</h2>
+            </div>
+
+            <div class="stat-card open-card">
+                <span>Open Tickets</span>
+                <h2 id="open-count">0</h2>
+            </div>
+
+            <div class="stat-card progress-card">
+                <span>In Progress</span>
+                <h2 id="progress-count">0</h2>
+            </div>
+
+            <div class="stat-card resolved-card">
+                <span>Resolved</span>
+                <h2 id="resolved-count">0</h2>
+            </div>
+
+        </section>
+
+        <section id="new-ticket" class="panel">
+
+            <div class="section-heading">
+                <h2>Submit a Ticket</h2>
+                <p>Create a new IT support request.</p>
+            </div>
+
+            <form id="ticket-form" onsubmit="submitTicket(event)">
+
+                <div class="form-row">
+
+                    <div class="form-group">
+                        <label for="problem">Problem</label>
+                        <input type="text" id="problem"
+                               placeholder="Enter the issue"
+                               maxlength="150" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="priority">Priority</label>
+                        <select id="priority">
+                            <option>Low</option>
+                            <option>Medium</option>
+                            <option>High</option>
+                        </select>
+                    </div>
+
+                </div>
+
+                <div class="form-group">
+                    <label for="description">Description</label>
+                    <textarea id="description"
+                              placeholder="Describe your issue in detail..."
+                              required></textarea>
+                </div>
+
+                <button type="submit" id="submit-button">
+                    + Submit Ticket
+                </button>
+
+            </form>
+
+            <p id="message" role="status"></p>
+
+        </section>
+
+        <section id="ticket-list" class="panel">
+
+            <div class="section-heading">
+                <h2>Support Tickets</h2>
+                <p>View and track available support requests.</p>
+            </div>
+
+            <div id="tickets">Loading tickets...</div>
+
+        </section>
+
+        <footer>
+            IT Help Desk Management System
+        </footer>
+
+    </main>
+
+    <script>
+
+        async function submitTicket(event) {
+
+            event.preventDefault();
+
+            const problem =
+                document.getElementById("problem").value.trim();
+
+            const description =
+                document.getElementById("description").value.trim();
+
+            const priority =
+                document.getElementById("priority").value;
+
+            const message = document.getElementById("message");
+            const button = document.getElementById("submit-button");
+
+            if (!problem || !description) {
+                message.textContent = "Please fill out all fields.";
+                return;
+            }
+
+            button.disabled = true;
+
+            try {
+
+                const response = await fetch("/HelpDesk/tickets", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type":
+                            "application/x-www-form-urlencoded"
+                    },
+                    body: new URLSearchParams({
+                        problem: problem,
+                        description: description,
+                        priority: priority
+                    })
+                });
+
+                if (checkSession(response)) return;
+
+                if (response.ok) {
+
+                    message.textContent =
+                        "Ticket submitted successfully!";
+
+                    document.getElementById("ticket-form").reset();
+
+                    await loadTickets();
+
+                } else {
+
+                    message.textContent =
+                        "Unable to submit ticket.";
+
+                }
+
+            } catch (error) {
+
+                message.textContent =
+                    "Unable to connect to the server.";
+
+                console.error(error);
+
+            } finally {
+
+                button.disabled = false;
+
+            }
+        }
+
+        function checkSession(response) {
+
+            if (response.status === 401 ||
+                (response.redirected &&
+                 new URL(response.url).pathname.endsWith("/login.html"))) {
+
+                window.location.href = "login.html";
+                return true;
+
+            }
+
+            return false;
+        }
+
+        async function loadTickets() {
+
+            try {
+
+                const response = await fetch("/HelpDesk/tickets", {
+                    cache: "no-store"
+                });
+
+                if (checkSession(response)) return;
+
+                if (!response.ok) {
+                    throw new Error("Unable to load tickets");
+                }
+
+                const tickets = await response.text();
+
+                document.getElementById("tickets").innerHTML = tickets;
+
+                updateDashboard();
+
+            } catch (error) {
+
+                console.error(error);
+
+                document.getElementById("tickets").textContent =
+                    "Unable to load tickets.";
+
+                document.querySelectorAll(".stat-card h2")
+                    .forEach(counter => counter.textContent = "-");
+            }
+        }
+
+        function updateDashboard() {
+
+            const tickets = document.querySelectorAll(".ticket");
+
+            let open = 0;
+            let progress = 0;
+            let resolved = 0;
+
+            tickets.forEach(ticket => {
+
+                ticket.querySelectorAll("p").forEach(p => {
+
+                    const text = p.textContent.trim();
+
+                    if (text.startsWith("Status:")) {
+
+                        const status =
+                            text.replace("Status:", "").trim();
+
+                        if (status === "Open") {
+                            open++;
+                            p.classList.add("badge", "status-open");
+                        }
+
+                        if (status === "In Progress") {
+                            progress++;
+                            p.classList.add("badge", "status-progress");
+                        }
+
+                        if (status === "Resolved") {
+                            resolved++;
+                            p.classList.add("badge", "status-resolved");
+                        }
+                    }
+
+                    if (text.startsWith("Priority:")) {
+
+                        const priority =
+                            text.replace("Priority:", "").trim();
+
+                        p.classList.add(
+                            "badge",
+                            "priority-" + priority.toLowerCase()
+                        );
+                    }
+
+                });
+
+            });
+
+            document.getElementById("total-count").textContent =
+                tickets.length;
+
+            document.getElementById("open-count").textContent = open;
+
+            document.getElementById("progress-count").textContent =
+                progress;
+
+            document.getElementById("resolved-count").textContent =
+                resolved;
+
+            if (tickets.length === 0) {
+
+                document.getElementById("tickets").textContent =
+                    "No tickets available.";
+
+            }
+        }
+
+        async function updateStatus(id, status) {
+
+            try {
+
+                const response = await fetch(
+                    "/HelpDesk/tickets?ticket_id=" + id +
+                    "&status=" + encodeURIComponent(status),
+                    {
+                        method: "PUT"
+                    }
+                );
+
+                if (checkSession(response)) return;
+
+                if (response.ok) {
+
+                    await loadTickets();
+
+                } else {
+
+                    alert("Unable to update ticket status.");
+
+                }
+
+            } catch (error) {
+
+                console.error(error);
+                alert("Unable to connect to the server.");
+
+            }
+        }
+
+        loadTickets();
+
+    </script>
+
+</body>
+</html>
